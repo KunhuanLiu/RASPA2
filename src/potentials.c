@@ -11012,6 +11012,27 @@ void PotentialThirdDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fac
       fcVal3=(arg2*arg1*exp((arg2*(arg3 - r))/arg3)*((12*SQR(arg3))/exp((arg2*(arg3 - r))/(2*arg3)) - 12*SQR(arg3) - 4*SQR(arg2)*rr - 12*arg2*arg3*r + (SQR(arg2)*rr)/exp((arg2*(arg3 - r))/(2*arg3)) + (6*arg2*arg3*r)/exp((arg2*(arg3 - r))/(2*arg3))))/(4*CUBE(arg3)*SQR(rr)*r);
       break;
 
+    case FEYNMAN_HIBBS_LENNARD_JONES:
+      // 4*p_0*((p_1/r)^12-(p_1/r)^6)+(h_bar^2/(24 p_2 K_B T))*4*p_0*(132*(p_1/r)^12-30*(p_1/r)^6)/r^2
+      // =============================================================================================
+      // p_0/k_B [K]    strength parameter epsilon
+      // p_1     [A]    size parameter sigma
+      // p_2     [u]    reduced mass in unified atomic mass units
+      // p_3/k_B [K]    (non-zero for a shifted potential)
+      // T       [K]    the temperature
+      arg1=PotentialParms[typeA][typeB][0];
+      arg2=SQR(PotentialParms[typeA][typeB][1]);
+      arg3=FH_CONVERSION_FACTOR/(PotentialParms[typeA][typeB][2]*therm_baro_stats.ExternalTemperature[CurrentSystem]);
+      arg4=PotentialParms[typeA][typeB][3];
+      rri3=CUBE(arg2/rr);
+      U=4.0*arg1*(rri3*(rri3-1.0)+arg3*(rri3*(132.0*rri3-30.0)/rr))-arg4;
+      fcVal1=48.0*arg1*(rri3*(0.5-rri3)+arg3*rri3*(20.0-154.0*rri3)/rr)/rr;
+      fcVal2=-1.0;  // Ben: I haven't updated these, because they aren't necessary for U.
+      fcVal3=-1.0;
+      // Even if we calculated these derivatives analytically, the grid would need a T dependence
+      // flag somewhere in the grid filename to commit it upstream.
+      break;
+
     case BUCKINGHAM:
       // p_0*exp(-p_1*r)-p_2/r^6
       // ======================================================================================
