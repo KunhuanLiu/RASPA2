@@ -387,7 +387,8 @@ void MakeASCIGrid(void)
     fprintf(OutputFilePtr[CurrentSystem],"Creating grid %d [%s]\n",l,PseudoAtoms[GridTypeList[l]].Name);
     fflush(OutputFilePtr[CurrentSystem]);
 
-    sprintf(buffer,"ASCI_Grids/asci_grid_%s.grid",PseudoAtoms[GridTypeList[l]].Name);
+    //sprintf(buffer,"ASCI_Grids/asci_grid_%s.grid",PseudoAtoms[GridTypeList[l]].Name);
+    sprintf(buffer,"ASCI_Grids/%s.grid",Framework[CurrentSystem].Name[0]);
     FilePtr=fopen(buffer,"w");
 
     typeA=GridTypeList[l];
