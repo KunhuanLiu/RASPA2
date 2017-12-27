@@ -10979,6 +10979,11 @@ void PotentialThirdDerivative(int typeA,int typeB,REAL rr,REAL *energy,REAL *fac
       if(rr<OverlapDistanceSquared) U=2.0*EnergyOverlapCriteria;
       break;
     case LENNARD_JONES:
+    case LENNARD_JONES_CONTINUOUS_FRACTIONAL:
+    // CFC case is identical when scaling=1 (full molecule), except for the
+    // OverlapDistanceSquared line above (which won't matter for this project's grids).
+    // This code can't actually be used for grid acceleration, but will help with CH4 calculations.
+    // I'm still confused why ChangeVDWtoCFVDW() applies to UFF but not Dubbeldam2007FlexibleIRMOF-1
       // 4*p_0*((p_1/r)^12-(p_1/r)^6)
       // ======================================================================================
       // p_0/k_B [K]    strength parameter epsilon
