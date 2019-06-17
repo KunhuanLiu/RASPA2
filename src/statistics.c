@@ -157,6 +157,7 @@ static REAL **UExclusionConstraintsAccumulated;
 static REAL **UTotalAccumulated;
 
 static REAL ***NumberOfIntegerMoleculesPerComponentAccumulated;
+static REAL ***FractionOfComponentInSystemAccumulated; //@K.L. added term
 static REAL ***NumberOfFractionalMoleculesPerComponentAccumulated;
 static REAL ***NumberOfExcessMoleculesPerComponentAccumulated;
 static REAL ***DensityPerComponentAccumulated;
@@ -179,6 +180,7 @@ static REAL **InverseDensityAccumulated;
 static REAL **GibbsInverseDensityAccumulated;
 static REAL ***GibbsInverseDensityPerComponentAccumulated;
 
+//@K.L. Accumulated vectors indexed by [system][block]
 static VECTOR **BoxAccumulated;
 static REAL **BoxAXAccumulated;
 static REAL **BoxAYAccumulated;
@@ -1017,6 +1019,7 @@ void InitializesEnergyAveragesAllSystems(void)
       {
         GibbsInverseDensityPerComponentAccumulated[k][j][i]=0.0;
         NumberOfIntegerMoleculesPerComponentAccumulated[k][j][i]=0.0;
+        FractionOfComponentInSystemAccumulated[k][j][i]=0.0;
         NumberOfFractionalMoleculesPerComponentAccumulated[k][j][i]=0.0;
         NumberOfExcessMoleculesPerComponentAccumulated[k][j][i]=0.0;
         DensityPerComponentAccumulated[k][j][i]=0.0;
@@ -1271,6 +1274,16 @@ void UpdateEnergyAveragesCurrentSystem(void)
                    TotalNumberOfIntegerAdsorbates());
 
     nr=NumberOfUnitCells[0].x*NumberOfUnitCells[0].y*NumberOfUnitCells[0].z;
+
+    /* @K.L. calculating total number of molecules for computing component fraction */
+    int TotalNumberOfMolecules=0;
+    for (i=0;i<NumberOfComponents;i++)
+    {
+      TotalNumberOfMolecules+= (Components[i].NumberOfMolecules[CurrentSystem]
+		              -(Components[i].FractionalMolecule[CurrentSystem]>=0?1:0)
+		              -Components[i].NumberOfRXMCMoleculesPresent[CurrentSystem]);
+    }
+
     for(i=0;i<NumberOfComponents;i++)
     {
       REAL loading_i = (Components[i].NumberOfMolecules[CurrentSystem]
@@ -1296,6 +1309,12 @@ void UpdateEnergyAveragesCurrentSystem(void)
       NumberOfFractionalMoleculesPerComponentAccumulated[CurrentSystem][i][Block]+=(Components[i].FractionalMolecule[CurrentSystem]>=0?1.0:0.0);
       NumberOfExcessMoleculesPerComponentAccumulated[CurrentSystem][i][Block]+=
                weight*numberOfExcessIntegerMoleculesForComponent;
+
+      /*@K.L. adding composition accumulation
+       *TODO Composition currently does not support fractional molecules--should it support though? read CFCMC
+       */
+      FractionOfComponentInSystemAccumulated[CurrentSystem][i][Block]+=weight*(numberOfAbsoluteIntegerMoleculesForComponent/(double)TotalNumberOfMolecules);
+
 
       densityForComponent=Components[i].Mass*(REAL)numberOfAbsoluteIntegerMoleculesForComponent/Volume[CurrentSystem];
       DensityPerComponentAccumulated[CurrentSystem][i][Block]+=weight*densityForComponent;
@@ -3412,10 +3431,69 @@ void PrintEnergies(FILE *FilePtr,char *string,char *units,REAL conv_factor,REAL 
 
 void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
 {
+<<<<<<< HEAD
   REAL sum,sum_squared; 
   REAL avg,error;
 
   fprintf(FilePtr,"\n\n\n");
+=======
+  int i,j,k1,k2,nr;
+  REAL sum,sum_frac,sum_vdw,sum_coul,tmp;
+  REAL sum2,sum2_frac,sum_vdw2,sum_coul2;
+  REAL CationMass,Mass;
+  REAL vol,dipole_norm,dipole_norm_squared;
+  REAL nr_molecules;
+  REAL AverageVolume;
+  REAL HV,V,V2,H,H2,N,T;
+  REAL FrameworkDensity,Temperature;
+  VECTOR sumv1,sumv2,av;
+  REAL (*HeatOfAdsorptionPerComponent)[NR_BLOCKS];
+  REAL_MATRIX matrix;
+
+  AverageVolume=GetAverageWeightedProperty(VolumeAccumulated);
+
+  nr_molecules=0.0;
+  for(j=0;j<NumberOfComponents;j++)
+  {
+    fprintf(FilePtr,"Component %d [%s]\n",j,Components[j].Name);
+    fprintf(FilePtr,"-------------------------------------------------------------\n");
+    sum=sum_vdw=sum_coul=0.0;
+    sum2=sum_vdw2=sum_coul2=0.0;
+    for(i=0;i<NR_BLOCKS;i++)
+    {
+      if(BlockWeightedCount[CurrentSystem][i]>0.0)
+      {
+        sum+=NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][j][i]/BlockWeightedCount[CurrentSystem][i];
+        sum2+=SQR(NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][j][i]/BlockWeightedCount[CurrentSystem][i]);
+
+        fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [-]\n",i,
+                (double)(NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][j][i]/BlockWeightedCount[CurrentSystem][i]));
+      }
+      else
+        fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [-]\n",i,(double)0.0);
+    }
+    nr_molecules+=sum/(REAL)NR_BLOCKS;
+    fprintf(FilePtr,"\n");
+  }
+
+  sum=sum2=0.0;
+  CationMass=0.0;
+  for(j=0;j<NumberOfComponents;j++) //@K.L. not for print-out, just for calculating cation mass.
+  {
+    if(Components[j].ExtraFrameworkMolecule)
+    {
+      for(i=0;i<NR_BLOCKS;i++)
+        if(BlockWeightedCount[CurrentSystem][i]>0.0)
+        {
+          sum+=NumberOfIntegerMoleculesPerComponentAccumulated[CurrentSystem][j][i];
+          sum2+=BlockWeightedCount[CurrentSystem][i];
+        }
+      CationMass=(sum/sum2)*Components[j].Mass;
+    }
+  }
+
+  fprintf(FilePtr,"\n\n\n\n\n");
+>>>>>>> 4d7ecc9 (Statistics of Fraction Of Component)
   fprintf(FilePtr,"Average properties of the system[%d]:\n",CurrentSystem);
   fprintf(FilePtr,"========================================================================\n");
 
@@ -4271,7 +4349,7 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   PrintProperty(FilePtr,"Total energy:\n=============\n",
                 "[K]",ENERGY_TO_KELVIN,UTotalAccumulated);
 
-  // Number of molecules
+  // xxx Number of molecules
   fprintf(FilePtr,"\n");
   fprintf(FilePtr,"Number of molecules:\n");
   fprintf(FilePtr,"====================\n\n");
@@ -4284,6 +4362,8 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     // absolute adsorption
     sum=0.0;
     sum_squared=0.0;
+    REAL sum_frac = 0.0;
+    REAL sum_squared_frac = 0.0;
     REAL nr=NumberOfUnitCells[CurrentSystem].x*NumberOfUnitCells[CurrentSystem].y*NumberOfUnitCells[CurrentSystem].z;
     for(int i=0;i<NR_BLOCKS;i++)
     {
@@ -4293,6 +4373,10 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
         sum+=tmp;
         sum_squared+=SQR(tmp);
 
+        REAL tmp_frac = FractionOfComponentInSystemAccumulated[CurrentSystem][j][i]/BlockWeightedCount[CurrentSystem][i];
+        sum_frac += tmp_frac;
+        sum_squared_frac += SQR(tmp_frac);
+
         fprintf(FilePtr,"\tBlock[%2d] %-18.5lf [-]\n",i, tmp * nr);
       }
       else
@@ -4300,9 +4384,15 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
     }
     avg=AVERAGE(sum);
     error=ERROR_CONFIDENCE_INTERVAL_95(sum,sum_squared);
+    
+    REAL avg_frac = AVERAGE(sum_frac);
+    REAL error_frac = ERROR_CONFIDENCE_INTERVAL_95(sum_frac, sum_squared_frac);
+
     fprintf(FilePtr,"\t------------------------------------------------------------------------------\n");
     fprintf(FilePtr,"\tAverage loading absolute                        %18.10lf +/- %18.10lf [-]\n", avg * nr, error * nr);
     fprintf(FilePtr,"\tAverage loading absolute [molecules/unit cell]  %18.10lf +/- %18.10lf [-]\n", avg, error);
+    //@K.L. adding output for mol fraction statistics
+    fprintf(FilePtr,"\tFraction                                        %18.10lf +/- %18.10lf [-]\n", avg_frac, error_frac);
 
     REAL conv_to_mol_per_kg = Components[j].MOLEC_PER_UC_TO_MOL_PER_KG[CurrentSystem];
     fprintf(FilePtr,"\tAverage loading absolute [mol/kg framework]            %18.10lf +/- %18.10lf [-]\n", conv_to_mol_per_kg * avg, conv_to_mol_per_kg * error);
@@ -4874,6 +4964,7 @@ void WriteRestartStatistics(FILE *FilePtr)
       fwrite(AdsorbateAdsorbateEnergyTimesNumberOfMoleculesAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
 
       fwrite(NumberOfIntegerMoleculesPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
+      fwrite(FractionOfComponentInSystemAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);//@K.L. write fraction right after integer
       fwrite(NumberOfFractionalMoleculesPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fwrite(NumberOfExcessMoleculesPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fwrite(DensityPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
@@ -5071,6 +5162,7 @@ void AllocateStatisticsMemory(void)
   AdsorbateAdsorbateEnergyTimesNumberOfMoleculesAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL*));
 
   NumberOfIntegerMoleculesPerComponentAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
+  FractionOfComponentInSystemAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
   NumberOfFractionalMoleculesPerComponentAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
   NumberOfExcessMoleculesPerComponentAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
   DensityPerComponentAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
@@ -5253,6 +5345,7 @@ void AllocateStatisticsMemory(void)
     SurfaceAreaCount[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
 
     NumberOfIntegerMoleculesPerComponentAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
+    FractionOfComponentInSystemAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
     NumberOfFractionalMoleculesPerComponentAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
     NumberOfExcessMoleculesPerComponentAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
     DensityPerComponentAccumulated[i]=(REAL**)calloc(NumberOfComponents,sizeof(REAL*));
@@ -5290,6 +5383,7 @@ void AllocateStatisticsMemory(void)
       AdsorbateAdsorbateEnergyTimesNumberOfMoleculesAccumulated[i][j]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
 
       NumberOfIntegerMoleculesPerComponentAccumulated[i][j]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
+      FractionOfComponentInSystemAccumulated[i][j]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
       NumberOfFractionalMoleculesPerComponentAccumulated[i][j]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
       NumberOfExcessMoleculesPerComponentAccumulated[i][j]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
       DensityPerComponentAccumulated[i][j]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
@@ -5511,6 +5605,7 @@ void ReadRestartStatistics(FILE *FilePtr)
       fread(AdsorbateAdsorbateEnergyTimesNumberOfMoleculesAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
 
       fread(NumberOfIntegerMoleculesPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
+      fread(FractionOfComponentInSystemAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fread(NumberOfFractionalMoleculesPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fread(NumberOfExcessMoleculesPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);
       fread(DensityPerComponentAccumulated[i][j],sizeof(REAL),NumberOfBlocks,FilePtr);

@@ -100,7 +100,6 @@ int main(int argc, char **argv)
         return 0;
       default:
         return 1;
-        break;
     }
   }
   output = run(input, input_crystal, raspa_dir, stream);
