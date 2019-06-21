@@ -157,7 +157,8 @@ static REAL **UExclusionConstraintsAccumulated;
 static REAL **UTotalAccumulated;
 
 static REAL ***NumberOfIntegerMoleculesPerComponentAccumulated;
-static REAL ***FractionOfComponentInSystemAccumulated; //@K.L. added term
+static REAL ***FractionOfComponentInSystemAccumulated; //@K.L. added term for mol fraction calculation
+
 static REAL ***NumberOfFractionalMoleculesPerComponentAccumulated;
 static REAL ***NumberOfExcessMoleculesPerComponentAccumulated;
 static REAL ***DensityPerComponentAccumulated;
@@ -166,6 +167,9 @@ static REAL ***TotalEnergyTimesNumberOfMoleculesPerComponentAccumulated;
 static REAL ***HostAdsorbateEnergyTimesNumberOfMoleculesAccumulated;
 static REAL ***AdsorbateAdsorbateEnergyTimesNumberOfMoleculesAccumulated;
 
+//An array storing N_total for each system to calculate mol fraction.
+//Variable for reducing redundant calculation. This is updated under UpdateEnergyAvgCurrentSystem.
+static int *TotalNumberOfMolecules;
 
 static VECTOR **TotalSystemDipoleAccumulated;
 static VECTOR **TotalSystemDipoleSquaredAccumulated;
@@ -893,6 +897,9 @@ void InitializesEnergiesCurrentSystem(void)
   MaximumNumberOfRattleCyclesStage1[CurrentSystem]=0;
   NumberOfRattleCyclesStage2[CurrentSystem]=0.0;
   MaximumNumberOfRattleCyclesStage2[CurrentSystem]=0;
+
+  //K.L. new variable for mol fraction calculation: TotalNumberOfMolecules
+  TotalNumberOfMolecules[CurrentSystem]=0;
 }
 
 void InitializesEnergyAveragesAllSystems(void)
@@ -1112,6 +1119,8 @@ void InitializesEnergyAveragesAllSystems(void)
 
 }
 
+
+
 void UpdateEnergyAveragesCurrentSystem(void)
 {
   int i,j,nr;
@@ -1276,10 +1285,10 @@ void UpdateEnergyAveragesCurrentSystem(void)
     nr=NumberOfUnitCells[0].x*NumberOfUnitCells[0].y*NumberOfUnitCells[0].z;
 
     /* @K.L. calculating total number of molecules for computing component fraction */
-    int TotalNumberOfMolecules=0;
+    TotalNumberOfMolecules[CurrentSystem]=0;
     for (i=0;i<NumberOfComponents;i++)
     {
-      TotalNumberOfMolecules+= (Components[i].NumberOfMolecules[CurrentSystem]
+      TotalNumberOfMolecules[CurrentSystem]+= (Components[i].NumberOfMolecules[CurrentSystem]
 		              -(Components[i].FractionalMolecule[CurrentSystem]>=0?1:0)
 		              -Components[i].NumberOfRXMCMoleculesPresent[CurrentSystem]);
     }
@@ -3110,17 +3119,20 @@ void PrintIntervalStatusProduction(long long CurrentCycle,long long NumberOfCycl
     fprintf(FilePtr,"----------------------------------------------------------------------------------------------------------------------------------------------------\n");
     for(i=0;i<NumberOfComponents;i++)
     {
-      fprintf(FilePtr,"Component %d (%s), current number of integer/fractional/reaction molecules: %d/%d/%d (average %9.5lf/%9.5lf), density: %9.5lf (average %9.5lf) kg/m^3]\n",
+      int NumberOfMolecules=Components[i].NumberOfMolecules[CurrentSystem]-(Components[i].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[i].NumberOfRXMCMoleculesPresent[CurrentSystem];
+      fprintf(FilePtr,"Component %d (%s), current number of integer/fractional/reaction molecules: %d/%d/%d (average %9.5lf/%9.5lf), density: %9.5lf (average %9.5lf) kg/m^3]; current mol fraction=%9.5lf\n",
         i,
         Components[i].Name,
-        Components[i].NumberOfMolecules[CurrentSystem]-(Components[i].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[i].NumberOfRXMCMoleculesPresent[CurrentSystem],
+        NumberOfMolecules,
         (Components[i].FractionalMolecule[CurrentSystem]>=0?1:0),
         Components[i].NumberOfRXMCMoleculesPresent[CurrentSystem],
         (double)(GetAverageWeightedComponentProperty(NumberOfIntegerMoleculesPerComponentAccumulated,i)/(REAL)number_of_unit_cells),
         (double)GetAverageComponentProperty(NumberOfFractionalMoleculesPerComponentAccumulated,i),
-        (double)((Components[i].Mass*(REAL)(Components[i].NumberOfMolecules[CurrentSystem]-(Components[i].FractionalMolecule[CurrentSystem]>=0?1:0)-Components[i].NumberOfRXMCMoleculesPresent[CurrentSystem])/
+        (double)((Components[i].Mass*(REAL)(NumberOfMolecules)/
                  Volume[CurrentSystem])*DENSITY_CONVERSION_FACTOR),
-        (double)(GetAverageWeightedComponentProperty(DensityPerComponentAccumulated,i)*DENSITY_CONVERSION_FACTOR));
+        (double)(GetAverageWeightedComponentProperty(DensityPerComponentAccumulated,i)*DENSITY_CONVERSION_FACTOR),
+	NumberOfMolecules/(double)TotalNumberOfMolecules[CurrentSystem] //add current mol fraction
+	);
       if(Components[i].CFMoleculePresent[CurrentSystem])
       {
         char FractionalMoleculeString[6];
@@ -3431,12 +3443,6 @@ void PrintEnergies(FILE *FilePtr,char *string,char *units,REAL conv_factor,REAL 
 
 void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
 {
-<<<<<<< HEAD
-  REAL sum,sum_squared; 
-  REAL avg,error;
-
-  fprintf(FilePtr,"\n\n\n");
-=======
   int i,j,k1,k2,nr;
   REAL sum,sum_frac,sum_vdw,sum_coul,tmp;
   REAL sum2,sum2_frac,sum_vdw2,sum_coul2;
@@ -3493,7 +3499,6 @@ void PrintAverageTotalSystemEnergiesMC(FILE *FilePtr)
   }
 
   fprintf(FilePtr,"\n\n\n\n\n");
->>>>>>> 4d7ecc9 (Statistics of Fraction Of Component)
   fprintf(FilePtr,"Average properties of the system[%d]:\n",CurrentSystem);
   fprintf(FilePtr,"========================================================================\n");
 
@@ -5163,6 +5168,7 @@ void AllocateStatisticsMemory(void)
 
   NumberOfIntegerMoleculesPerComponentAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
   FractionOfComponentInSystemAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
+  TotalNumberOfMolecules=(int*)calloc(NumberOfSystems,sizeof(int));
   NumberOfFractionalMoleculesPerComponentAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
   NumberOfExcessMoleculesPerComponentAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
   DensityPerComponentAccumulated=(REAL***)calloc(NumberOfSystems,sizeof(REAL**));
@@ -5187,6 +5193,7 @@ void AllocateStatisticsMemory(void)
 
   NumberOfMoleculesPerComponentSquaredAccumulated=(REAL****)calloc(NumberOfSystems,sizeof(REAL***));
 
+  //allocate memory for array --each system
   for(i=0;i<NumberOfSystems;i++)
   {
     BlockWeightedCount[i]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
@@ -5376,6 +5383,7 @@ void AllocateStatisticsMemory(void)
 
     NumberOfMoleculesPerComponentSquaredAccumulated[i]=(REAL***)calloc(NumberOfComponents,sizeof(REAL**));
 
+    //allocate memory for array --per component
     for(j=0;j<NumberOfComponents;j++)
     {
       TotalEnergyTimesNumberOfMoleculesPerComponentAccumulated[i][j]=(REAL*)calloc(NumberOfBlocks,sizeof(REAL));
